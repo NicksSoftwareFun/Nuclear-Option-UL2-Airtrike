@@ -1,6 +1,12 @@
 UL-2 Airtrike changelog
 =======================
 
+1.2.0 (2026-12-20)
+- Updated for Nuclear Option 0.35.
+- New 3D HUD.
+- Start-up screen, and a gauge sweep when the engine starts.
+- New engine sounds.
+
 1.1.1 (2026-11-17) - Balance Pass
 - 1.1.1: the seat 3 Machine Gunner gets the same harder hitting .338 as the Special Operations Team (pierce 150 -> 355).
 - 0.15.95: with the Special Operations Team aboard the centre of gravity sits further forward, so the airtrike no longer tips back onto its tail as easily.

@@ -13,11 +13,12 @@ namespace UL2Airtrike
     // so the spinning blades are a visual copy turned here with airspeed. The only stock spinner, ConstantSpeedProp,
     // is engine driven and would make thrust. When a blade section breaks off, its spinning copy is hidden and the
     // broken part shows its own mesh.
-    [BepInPlugin("nick.nuclearoption.ul2airtrike", "UL-2 Airtrike", "1.1.1")]
+    [BepInPlugin("nick.nuclearoption.ul2airtrike", "UL-2 Airtrike", "1.2.0")]
     [BepInDependency("com.nikkorap.blueprinter", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
         internal static BepInEx.Logging.ManualLogSource Log;
+        [System.Diagnostics.Conditional("FLIGHTLOG")] internal static void Trace(string s) { Log.LogInfo(s); }
         private void Awake()
         {
             Log = Logger;
@@ -30,17 +31,17 @@ namespace UL2Airtrike
                 var h = new Harmony("nick.nuclearoption.ul2airtrike");
                 h.Patch(start, postfix: new HarmonyMethod(typeof(Plugin), nameof(PostStart)));
                 // open crew seats: a bail-out (no ejection seat) parks the generic pilot's ejection seat in the cockpit,
-                // where it shows over the UL-2's own seats (Nick 2026-11-12 21:46), so hide it on UL-2 cockpits
+                // where it shows over the UL-2's own seats (), so hide it on UL-2 cockpits
                 var bail = AccessTools.Method(AccessTools.TypeByName("EjectionSeat"), "BailOut");
                 if (bail != null) h.Patch(bail, postfix: new HarmonyMethod(typeof(Plugin), nameof(PostBailOut)));
-                // prop RPM loop below full throttle (Nick 22:09): log what the strike detector touches
+                // prop RPM loop below full throttle: log what the strike detector touches
                 var trig = AccessTools.Method(AccessTools.TypeByName("PropStrikeDetector"), "OnTriggerStay");
                 if (trig != null) h.Patch(trig, prefix: new HarmonyMethod(typeof(Plugin), nameof(PreStrike)));
                 // 0.15.34 AI pitch limiter: applied just before the game filters the AI's inputs, so the tail surfaces and
                 // our rotor head both see the limited pitch
                 var filt = AccessTools.Method(ac, "FilterInputs");
                 if (filt != null) h.Patch(filt, prefix: new HarmonyMethod(typeof(Plugin), nameof(PreFilter)));
-                // 0.15.43 (Nick 01:05): the nose gun is a fixed gun. The stock turret in manual mode with no target locked
+                // 0.15.43: the nose gun is a fixed gun. The stock turret in manual mode with no target locked
                 // points along the cockpit camera (head tracked); for our nose gun only, that vector is replaced by the gun's
                 // own dead-ahead line. With a target locked the stock aim solver still leads it inside the +-5 deg travel.
                 // 0.15.44: SetVector is a one-line setter the JIT inlines into FixedUpdate, so its patch never ran; patch the
@@ -48,21 +49,21 @@ namespace UL2Airtrike
                 var aimM = AccessTools.Method(AccessTools.TypeByName("Turret"), "AimTurret", new[] { typeof(Vector3) });
                 if (aimM != null) h.Patch(aimM, prefix: new HarmonyMethod(typeof(Plugin), nameof(PreAimManual)));
                 Logger.LogInfo("UL-2 nose gun fixed-aim patch " + (aimM != null));
-                // 0.15.84 (Nick 22:51): passenger module machine gunners swing the gun OVER the stub grenadier's head
+                // 0.15.84: passenger module machine gunners swing the gun OVER the stub grenadier's head
                 var tTur = AccessTools.TypeByName("Turret");
                 var aimS = AccessTools.Method(tTur, "AimTurret", new[] { AccessTools.TypeByName("WeaponStation") });
                 if (aimM != null) h.Patch(aimM, prefix: new HarmonyMethod(typeof(PmArc), nameof(PmArc.Pre)), postfix: new HarmonyMethod(typeof(PmArc), nameof(PmArc.Post)));
                 if (aimS != null) h.Patch(aimS, prefix: new HarmonyMethod(typeof(PmArc), nameof(PmArc.Pre)), postfix: new HarmonyMethod(typeof(PmArc), nameof(PmArc.Post)));
                 Logger.LogInfo("UL-2 passenger MG over-head patch " + (aimM != null) + "/" + (aimS != null));
-                // 0.15.54 (Nick 20:59): the stock combat AI climbs its target height 5 m a second up to 200 m over the ground.
+                // 0.15.54: the stock combat AI climbs its target height 5 m a second up to 200 m over the ground.
                 // For the UL-2 the target height is held low so it masks behind terrain; with the spotter aboard it may go higher.
                 var alt = AccessTools.Method(AccessTools.TypeByName("AIPilotCombatModes"), "ManageAltitude");
                 if (alt != null) h.Patch(alt, postfix: new HarmonyMethod(typeof(Plugin), nameof(PostAltitude)));
-                // 0.15.54b (Nick 23:03): the low cap only runs for 5 minutes after a missile alert or while attacking a target
+                // 0.15.54b: the low cap only runs for 5 minutes after a missile alert or while attacking a target
                 var alert = AccessTools.Method(AccessTools.TypeByName("AIPilotCombatModes"), "AICombat_OnMissileAlert");
                 if (alert != null) h.Patch(alert, postfix: new HarmonyMethod(typeof(Plugin), nameof(PostMissileAlert)));
                 Logger.LogInfo("UL-2 combat altitude patch " + (alt != null) + ", missile alert " + (alert != null));
-                // 0.15.56 (Nick 23:14): tactics on top of the stock combat AI, applied after it picks its steering each tick:
+                // 0.15.56: tactics on top of the stock combat AI, applied after it picks its steering each tick:
                 // pop-up missile attack, beaming a radar that locks it, and the spotter's standoff loiter
                 var tCm = AccessTools.TypeByName("AIPilotCombatModes");
                 var run = AccessTools.Method(tCm, "RunAttackMode");
@@ -70,15 +71,15 @@ namespace UL2Airtrike
                 var rw = AccessTools.Method(tCm, "AICombat_OnRadarWarning");
                 if (rw != null) h.Patch(rw, postfix: new HarmonyMethod(typeof(Plugin), nameof(PostRadarWarning)));
                 Logger.LogInfo("UL-2 tactics patches: attack " + (run != null) + ", radar warning " + (rw != null));
-                // 0.15.63 (Nick 03:01, AI aborting landings like the PB-22 and P220 did): same fix as theirs
+                // 0.15.63: AI aborting landings, same fix as the PB-22 and P220
                 LandingFix.Patch(h);
-                // 0.15.86 (Nick 23:16): slow climb-out sat on the runway centreline in the way of other traffic; side-step off it
+                // 0.15.86: slow climb-out sat on the runway centreline in the way of other traffic; side-step off it
                 TakeoffFix.Patch(h);
-                // 0.15.64 (Nick 03:07, Lynchpins all missing): only fire laser-guided rockets once the nose laser is on the target
+                // 0.15.64: only fire laser-guided rockets once the nose laser is on the target
                 LaserFix.Patch(h);
-                // 0.15.92 (Nick 21:34): Hangball Mk.II x2 on the stub pylons, only when the Hangball mod is installed
+                // 0.15.92: Hangball Mk.II x2 on the stub pylons, only when the Hangball mod is installed
                 StartCoroutine(HangballLink.Run());
-                // passenger module (Nick 2026-11-16 21:39): one mount with four turrets. Stock SpawnMount attaches only the first
+                // passenger module: one mount with four turrets. Stock SpawnMount attaches only the first
                 // turret of a turret mount to the weapon manager; attach the rest. The weapon manager groups them by weapon info,
                 // so the two machine guns fire as one weapon and the two grenade launchers as another.
                 var spawnM = AccessTools.Method(AccessTools.TypeByName("Hardpoint"), "SpawnMount");
@@ -86,7 +87,7 @@ namespace UL2Airtrike
                 var remM = AccessTools.Method(AccessTools.TypeByName("Hardpoint"), "RemoveMount");
                 if (remM != null) h.Patch(remM, prefix: new HarmonyMethod(typeof(Plugin), nameof(PreRemoveMount)));
                 Logger.LogInfo("UL-2 passenger module turret patch " + (spawnM != null));
-                // 0.15.84 (Nick 22:47): the stock WeaponMount.Initialize names a gun mount "<first gun's weapon> (N rounds)" and swaps
+                // 0.15.84: the stock WeaponMount.Initialize names a gun mount "<first gun's weapon> (N rounds)" and swaps
                 // the mount's info for the first gun's. Keep the team's own name, description and icon in the loadout menu.
                 var wmInit = AccessTools.Method(AccessTools.TypeByName("WeaponMount"), "Initialize");
                 if (wmInit != null) h.Patch(wmInit, prefix: new HarmonyMethod(typeof(Plugin), nameof(PreMountInit)), postfix: new HarmonyMethod(typeof(Plugin), nameof(PostMountInit)));
@@ -117,16 +118,16 @@ namespace UL2Airtrike
             catch (Exception e) { Log.LogError("UL-2 passenger module name: " + e); }
         }
         static MethodInfo mAttachTurret;
-        // 0.15.84b (Nick 23:01: backflip on the takeoff pitch-up): the stock hardpoint puts the whole mount mass on its part (the
+        // 0.15.84b: the stock hardpoint puts the whole mount mass on its part (the
         // seat 3 part, z -0.55, almost over the main wheels), but two of the four soldiers sit on the stubs at z +0.40. 60 % of the
         // team's empty mass moves to the rear cockpit part (z +0.23), so the module's mass centre sits near its real one (z -0.08);
         // the ammo stays on the seat part. Put back when the mount is removed.
         const float PM_FWD = 0.6f;
-        // 0.15.95 (Nick 23:16: still tips onto its tail with the team aboard): the shifted share goes to the front cockpit part
+        // 0.15.95: the shifted share goes to the front cockpit part
         // (z +1.08) instead of the rear one (z +0.23), about 16 cm further forward for the whole aircraft's centre of mass
         const string PM_PART = "cockpit_F";
         static readonly Dictionary<object, KeyValuePair<Component, float>> pmShift = new Dictionary<object, KeyValuePair<Component, float>>();
-        static FieldInfo fHpPart, fHpMount, fMountEmpty; static MethodInfo mPartMass, mAllParts;
+        static FieldInfo fHpPart, fHpMount, fMountEmpty, fRecMount; static PropertyInfo pRecMount; static MethodInfo mPartMass, mAllParts;
         static void PmMass(object hp, object aircraft, bool on)
         {
             try
@@ -143,7 +144,9 @@ namespace UL2Airtrike
                     return;
                 }
                 if (pmShift.ContainsKey(id)) return;
-                var mount = fHpMount.GetValue(hp); if (mount == null) return;
+                var rec = fHpMount.GetValue(hp); if (rec == null) return;       // the hardpoint keeps a loadout record; the weapon mount is inside it
+                fRecMount = fRecMount ?? AccessTools.Field(rec.GetType(), "WeaponMount"); pRecMount = pRecMount ?? AccessTools.Property(rec.GetType(), "WeaponMount");
+                var mount = fRecMount != null ? fRecMount.GetValue(rec) : pRecMount?.GetValue(rec, null); if (mount == null) return;
                 fMountEmpty = fMountEmpty ?? AccessTools.Field(mount.GetType(), "emptyMass");
                 float m = (float)fMountEmpty.GetValue(mount) * PM_FWD;
                 mAllParts = mAllParts ?? AccessTools.Method(aircraft.GetType(), "GetAllParts");
@@ -244,7 +247,7 @@ namespace UL2Airtrike
         {
             try { var rs = UL2Of(__instance); if (rs != null) rs.GoLow("missile alert"); } catch { }
         }
-        // ---------------------------------------------------------------- 0.15.56 tactics (Nick 23:14 / 23:15)
+        // ---------------------------------------------------------------- 0.15.56 tactics
         internal static FieldInfo fMode, fEvade, fDest, fTkp, fWi, fObsc, fFollow, fLastFired, fName, fReq, fMaxR, fMissile, fGx, fGy, fGz;
         internal static MethodInfo mGlobal; internal static Type tGP; static bool tacFailed;
         // stock GlobalPosition is an extension method (GlobalPositionExtensions.GlobalPosition(Transform)), not a Unit method
@@ -307,7 +310,7 @@ namespace UL2Airtrike
                 if (tgt != null) rs.GoLow("attacking a target");
                 if (!rs.LowMode || rs.PopUp) return;
                 fTh = fTh ?? AccessTools.Field(__instance.GetType(), "targetHeight");
-                // 0.15.66 (Nick 03:38, Lynchpins still missing with the laser on at launch): a laser rocket needs a clear line
+                // 0.15.66: a laser rocket needs a clear line
                 // from itself to the spot the whole way in (LaserSeeker.TrackLaser). Fired from the 35 m cap it skims the ground,
                 // loses the line behind every rise and flies into the dirt. With a laser-guided weapon selected the UL-2 runs in
                 // and lases from 150 m like the stock gunships, instead of the low cap.
@@ -331,7 +334,7 @@ namespace UL2Airtrike
         }
     }
 
-    // 0.15.38 (Nick 23:37/23:38): event content "Expedient 1.5kt Bomb" in seat 3. Why a plugin: no stock mount keeps a
+    // 0.15.38: event content "Expedient 1.5kt Bomb" in seat 3. Why a plugin: no stock mount keeps a
     // fired weapon on the aircraft. When the posed bomb on the seat 3 mount is fired (the stock MountedMissile hides it and
     // spawns the bomb at its exact pose), the spawned bomb is held kinematic on that pose until its own fuse (bundle copy:
     // arm 6 s, altitude fuse 100 km = goes off as it arms) detonates it, with a timer tick that speeds up toward the end.
@@ -384,7 +387,7 @@ namespace UL2Airtrike
             }
             catch (Exception e) { Plugin.Log.LogError("UL-2 xbomb: " + e); enabled = false; }
         }
-        // 0.15.46 (Nick 02:29: it slid back a foot into the engine when fired): the bomb rigidbody interpolates, so a pose set
+        // 0.15.46: the bomb rigidbody interpolates, so a pose set
         // in the physics step drew a step behind the moving seat. Now it is parented to the seat 3 part with interpolation
         // off and its local pose re-set every step and frame, so it rides the part exactly.
         void Hold()
@@ -396,7 +399,7 @@ namespace UL2Airtrike
             var par = mounted.parent;
             if (held.transform.parent != par) held.transform.SetParent(par, false);
             held.transform.localPosition = mounted.localPosition; held.transform.localRotation = mounted.localRotation;
-            held.velocity = Vector3.zero; held.angularVelocity = Vector3.zero;
+            held.linearVelocity = Vector3.zero; held.angularVelocity = Vector3.zero;
         }
         void FixedUpdate() { try { Hold(); } catch { held = null; } }
         void LateUpdate() { try { Hold(); } catch { held = null; } }
@@ -408,12 +411,12 @@ namespace UL2Airtrike
         Component unit; Transform spin; Component headPart;
         readonly List<KeyValuePair<Component, Transform>> blades = new List<KeyValuePair<Component, Transform>>();
         float rpm; bool ready; int tries;
-        // 0.15.53 (Nick 19:28): spawned on the ground, both blades start folded forward over the nose like a shipped
+        // 0.15.53: spawned on the ground, both blades start folded forward over the nose like a shipped
         // airframe, wait 2 s, then swing out to the flying position over 3 s; the rotor is held still until they lock out.
         // Mirrors the stock RotorShaft rotor hinges (Ibis): hinge euler = foldAngle * SmoothStep(foldAmount), unfold after a
         // delay, rotor locked until unfolded. RotorShaft itself is the helicopter engine, so the gyro rotor can't use it.
         readonly Transform[] fold = new Transform[2]; readonly float[] foldAng = new float[2]; bool foldOn; float foldT;
-        // 0.15.26 (Nick 04:56/04:59): rotor blur disc and blade strikes (stock SwashRotor way: a line along each blade)
+        // 0.15.26: rotor blur disc and blade strikes (stock SwashRotor way: a line along each blade)
         readonly List<GameObject> rblur = new List<GameObject>(); bool rblurOn; bool struck; readonly Vector3[] bladeDir = new Vector3[2];
         readonly HashSet<Collider> ownCols = new HashSet<Collider>(); float colScanT;
         const float ROTOR_R = 4.6f; readonly Component[,] wingParts = new Component[2, 3];
@@ -423,7 +426,7 @@ namespace UL2Airtrike
         readonly Dictionary<string, Quaternion> rest = new Dictionary<string, Quaternion>();
         Transform sSpine, sHead; Quaternion rSpine, rHead; float t0 = UnityEngine.Random.value * 100f;
         Component engine; static MethodInfo mRpm, mFuel; static FieldInfo fAlt; float lastY, vs; bool haveY;
-        // pre-rotator, jump launch and rotor tilt (Nick 2026-11-12): inputs from the stock ControlInputs
+        // pre-rotator, jump launch and rotor tilt: inputs from the stock ControlInputs
         static MethodInfo mInputs; static FieldInfo fThr, fPitch, fRoll, fAxis, fYaw, fBrake; static PropertyInfo pRb;
         // rudder pedals (P220 / PB-22 way): UL2_pedal_L/R slide fore and aft on their floor rails with the yaw input
         readonly Dictionary<string, Transform> pedals = new Dictionary<string, Transform>();
@@ -432,7 +435,7 @@ namespace UL2Airtrike
         internal readonly List<Component> partList = new List<Component>(); float scanT, offGround, dbgT;
 
         static FieldInfo fFa; bool autoArmed = true, autoSpin;
-        // 0.15.15 gyro model (Nick 01:28: takeoff deep dive). The game's wing lift is Cl(alpha) * q * area off each part's lift
+        // 0.15.15 gyro model (takeoff deep dive). The game's wing lift is Cl(alpha) * q * area off each part's lift
         // transform; our blade surfaces sat at 0 deg incidence with a symmetric airfoil, so on a level ground roll the rotor made
         // no lift at all (the old roll-out push only gave 45 % of the weight). Now: blade incidence follows the rotor head
         // (disc tilt): 3 deg neutral, 12 deg stick fully back, -1 deg pushed, held below the stall like a real rotor; and the
@@ -441,12 +444,12 @@ namespace UL2Airtrike
         readonly List<Blade> rotorBlades = new List<Blade>(); static MethodInfo mSetArea, mGetArea;
         float inc = 3f, rotorK, bodyAoA, logThrust; static MethodInfo mThrust;
         const float INC0 = 3f, INC_PULL = 9f, INC_PUSH = 4f, ROTOR_AOA_MAX = 13f;
-        // 0.15.12 (Nick 00:05): copilot backup controls follow the inputs; his hands rest on the game controller (two-bone IK)
+        // 0.15.12: copilot backup controls follow the inputs; his hands rest on the game controller (two-bone IK)
         Transform ctrl2, stick2, thr2, cop; Quaternion stick2Rest, thr2Rest; float stick2X, stick2Z, thr2A;
         readonly Dictionary<string, Transform> pedals2 = new Dictionary<string, Transform>();
         readonly Dictionary<string, Quaternion> pedal2Rest = new Dictionary<string, Quaternion>();
         readonly Transform[][] arms = new Transform[2][]; bool armsLogged;
-        // 0.15.35 (Nick 22:04): front pilot's right hand on the centre stick, left hand on the throttle (third person)
+        // 0.15.35: front pilot's right hand on the centre stick, left hand on the throttle (third person)
         readonly Transform[][] parms = new Transform[2][]; Transform pil, jsT, thT, exStick, exThr; Vector3 jsWrist, thWrist; Quaternion jsHand, thHand; bool parmsLogged;
         readonly Transform[] slP = new Transform[2], slC = new Transform[2];   // 0.15.63 sleeve bridges (L, R)
         void Update()
@@ -463,19 +466,19 @@ namespace UL2Airtrike
                 er = 0f; try { if (engine != null && mRpm != null) er = Mathf.Clamp01((float)mRpm.Invoke(engine, null)); } catch { }
                 bool ground = alt < 0.8f, engOn = er > 0.05f;
                 if (ground) offGround = 0f; else offGround += dt;
-                bool clutch = offGround < 3f;          // Nick 20:07: custom axis 1 = pre-rotator, on the ground and for 3 s after takeoff
+                bool clutch = offGround < 3f;          // custom axis 1 = pre-rotator, on the ground and for 3 s after takeoff
                 // autorotation: about 9 rpm per m/s of airspeed, 380 rpm cap (~42 m/s); spins down over a few seconds
                 // 0.15.15: a gyro rotor settles near its flying rpm once air flows up through it; about 18 rpm per m/s from 40,
                 // 380 rpm by 19 m/s. Below 2 m/s it winds down unless the pre-rotator drives it
                 float target = headOn && !struck && spd > 2f ? Mathf.Min(380f, 40f + 18f * spd) : 0f;
                 float upRate = 60f;
-                // pre-rotator (0.15.19, Nick 03:39: no jumps at all). On the ground (and 3 s after liftoff) with the engine running:
+                // pre-rotator (0.15.19, no jumps at all). On the ground (and 3 s after liftoff) with the engine running:
                 // - custom axis = manual rotor rpm, 110 at the bottom of its travel to 450 at the top (overrides the assist)
                 // - flight assist on, axis untouched = best rpm for the moment: full 450 at full throttle on the takeoff roll,
                 //   otherwise it follows the throttle (110 idle to 300)
                 // - flight assist off, axis untouched = no pre-spin. In the air the rotor autorotates from the airflow.
                 bool fa = false; try { if (fFa == null) fFa = AccessTools.Field(unit.GetType(), "flightAssist"); if (fFa != null) fa = (bool)fFa.GetValue(unit); } catch { }
-                // 0.15.75 (Nick 18:16): flight assist is "Auto RPM Management". Moving the custom axis switches it off (the game's
+                // 0.15.75: flight assist is "Auto RPM Management". Moving the custom axis switches it off (the game's
                 // own toggle, with its popup) and the axis keeps the rotor until the player turns the assist back on; turning it
                 // back on hands the rotor to the assist even with the axis left part way up, until the axis is moved again.
                 if (!axisInit || (fa && !prevFa)) { axisHeld = axis; axisInit = true; }
@@ -489,11 +492,11 @@ namespace UL2Airtrike
                 bool manual = !fa && axis > 0.05f;
                 manualOn = manual;
                 autoSpin = !manual && fa && ground && engOn && thr > 0.05f;
-                // 0.15.47 (Nick 02:41): with flight assist OFF the custom axis is the rotor rpm in flight too (raise or lower it);
+                // 0.15.47: with flight assist OFF the custom axis is the rotor rpm in flight too (raise or lower it);
                 // in the air it sets the rpm outright instead of only adding to the autorotation. Axis at the bottom = released,
                 // back to autorotation. Flight assist on keeps the old behaviour (pre-rotator only on the ground and 3 s after).
                 bool manualAir = manual && !fa && !clutch;
-                // 0.15.51 (Nick 02:49): no automatic rotor braking. The drive (pre-rotator / manual axis in the air with flight
+                // 0.15.51: no automatic rotor braking. The drive (pre-rotator / manual axis in the air with flight
                 // assist off) can only spin the rotor UP to its setpoint; above it the rotor runs free on the airflow (settles
                 // toward the autorotation rpm, or winds down slowly with no airflow). Only the BRAKE button pulls it down: a
                 // modest rotor brake toward the axis setpoint (axis at minimum = FREE: brake toward a stop), ground or air.
@@ -505,11 +508,11 @@ namespace UL2Airtrike
                     if (rpm > 250f) upRate = 30f;
                 }
                 target = Mathf.Max(autoT, drive);
-                // 0.15.70 (Nick 17:03): the pre-rotator loads the engine; driving the rotor past 380 rpm takes it into the yellow
+                // 0.15.70: the pre-rotator loads the engine; driving the rotor past 380 rpm takes it into the yellow
                 preLoad = drive > 0f ? Mathf.Clamp01((rpm - 380f) / 70f) : 0f;
                 float sp = manual ? 110f + 340f * axis : 0f;
                 bool braking = headOn && brakeIn > 0.1f && rpm > sp + 0.5f;
-                if (manual && (dbgT -= dt) <= 0f) { dbgT = 2f; Plugin.Log.LogInfo($"UL-2 pre-rotator axis {axis:0.00} rpm {rpm:0} alt {alt:0.00} engine {er:0.00} thr {thr:0.00} clutch {clutch} brake {braking}"); }
+                if (manual && (dbgT -= dt) <= 0f) { dbgT = 2f; Plugin.Trace($"UL-2 pre-rotator axis {axis:0.00} rpm {rpm:0} alt {alt:0.00} engine {er:0.00} thr {thr:0.00} clutch {clutch} brake {braking}"); }
                 prevAxis = axis;
                 setRpm = manual ? sp : target;
                 if (braking) rpm = Mathf.Max(sp, rpm - 35f * brakeIn * dt);                       // rotor brake ~35 rpm/s
@@ -562,7 +565,7 @@ namespace UL2Airtrike
                 if (fThr == null) { var t = ci.GetType(); fThr = AccessTools.Field(t, "throttle"); fPitch = AccessTools.Field(t, "pitch"); fRoll = AccessTools.Field(t, "roll"); fAxis = AccessTools.Field(t, "customAxis1"); fYaw = AccessTools.Field(t, "yaw"); fBrake = AccessTools.Field(t, "brake"); Plugin.Log.LogInfo("UL-2 inputs " + t.Name + " throttle " + (fThr != null) + " customAxis1 " + (fAxis != null)); }
                 thr = Mathf.Clamp01(fThr != null ? (float)fThr.GetValue(ci) : 0f);
                 pitchIn = fPitch != null ? (float)fPitch.GetValue(ci) : 0f; rollIn = fRoll != null ? (float)fRoll.GetValue(ci) : 0f;
-                // the axis reads 0..~0.45 on Nick's binding (log 21:53): 0.4 and up counts as full
+                // the axis reads 0..~0.45 on a typical binding (log 21:53): 0.4 and up counts as full
                 axis = Mathf.Clamp01((fAxis != null ? (float)fAxis.GetValue(ci) : 0f) / 0.4f);
                 brakeIn = fBrake != null ? Mathf.Clamp01((float)fBrake.GetValue(ci)) : 0f;
                 yawIn = fYaw != null ? Mathf.Clamp((float)fYaw.GetValue(ci), -1f, 1f) : 0f; if (float.IsNaN(yawIn)) yawIn = 0f;
@@ -570,11 +573,11 @@ namespace UL2Airtrike
             catch (Exception e) { if (!inErr) { inErr = true; Plugin.Log.LogWarning("UL-2 inputs: " + e.Message); } }
         }
         bool inErr, manualOn, axisInit, prevFa = true; float engDisp, preLoad, axisHeld; static MethodInfo mSetFa;
-        // HUD rotor gauge (Nick 22:31/22:35/22:36): the Alkyon-style label from our HUD extras prefab (UL2_rotorGauge),
+        // HUD rotor gauge: the Alkyon-style label from our HUD extras prefab (UL2_rotorGauge),
         // rpm readout and an idle (110) to full (450 rpm) bar, red until the rotor is fast enough to jump (400), then green
-        // 0.15.20 (Nick 03:43): styled like the stock throttle gauge: carrot = set rpm, coloured arc bar + readout = actual rpm
+        // 0.15.20: styled like the stock throttle gauge: carrot = set rpm, coloured arc bar + readout = actual rpm
         Transform hud, carrotPiv, readPiv; UnityEngine.UI.Image barImg; TMPro.TMP_Text hudRead, hudLabel, hudDash; float hudFind, hudShow, setRpm;
-        // 0.15.64 (Nick 03:32: a row of red/green dashes with the readout pushed far right): every UL-2 in the mission, AI
+        // 0.15.64: every UL-2 in the mission, AI
         // ones too, found the player's HUD gauge, added its own rpm dash and moved the readout 22 px further right, then wrote
         // its own rpm into it. Only the aircraft the player's combat HUD is showing drives the gauge now.
         static Type tHud; static FieldInfo fHudAc; static Component combatHud; static float hudLook;
@@ -606,7 +609,7 @@ namespace UL2Airtrike
                         else if (t.name == "readPivot") readPiv = t;
                     }
                     if (readPiv != null) foreach (var t in readPiv.GetComponentsInChildren<Transform>(true)) if (t.name == "throttleReading") hudRead = t.GetComponent<TMPro.TMP_Text>();
-                    // 0.15.49 (Nick 02:44): two markers, set rpm "<" (the stock bar pointer, on the carrot pivot) and actual rpm "-"
+                    // 0.15.49: two markers, set rpm "<" (the stock bar pointer, on the carrot pivot) and actual rpm "-"
                     // (on the readout pivot, same radius just outboard of the pointer), so they sit in a line when the rotor is at
                     // the set rpm and split apart while it lags. The readout number moves out past the dash.
                     if (hudRead != null) { var old = hudRead.transform.parent.Find("UL2_rpmDash"); if (old != null) hudDash = old.GetComponent<TMPro.TMP_Text>(); }   // already set up once
@@ -626,14 +629,14 @@ namespace UL2Airtrike
                 if (hud.gameObject.activeSelf != show) hud.gameObject.SetActive(show);
                 if (!show) return;
                 float f = Mathf.Clamp01(rpm / 450f), fs = Mathf.Clamp01(setRpm / 450f);
-                // 0.15.48 (Nick 02:43): while custom axis 1 is in use the marker shows where the axis is asking the rpm to go
+                // 0.15.48: while custom axis 1 is in use the marker shows where the axis is asking the rpm to go
                 if (manualOn) fs = Mathf.Clamp01((110f + 340f * axis) / 450f);
                 var col = rpm >= 300f ? new Color(0.3f, 1f, 0.3f, 1f) : Color.Lerp(new Color(1f, 0.25f, 0.2f, 1f), new Color(1f, 0.6f, 0.1f, 1f), Mathf.Clamp01(rpm / 300f));
                 if (barImg != null) { barImg.fillAmount = f; barImg.color = col; }
                 if (carrotPiv != null) carrotPiv.localEulerAngles = new Vector3(0f, 0f, fs * 26f - 13f);
-                if (readPiv != null) { readPiv.localEulerAngles = new Vector3(0f, 0f, f * 26f - 13f); foreach (Transform ch in readPiv) ch.localEulerAngles = new Vector3(0f, 0f, -(f * 26f - 13f)); }   // 0.15.29 (Nick 12:29): readout line stays flat like the throttle one
+                if (readPiv != null) { readPiv.localEulerAngles = new Vector3(0f, 0f, f * 26f - 13f); foreach (Transform ch in readPiv) ch.localEulerAngles = new Vector3(0f, 0f, -(f * 26f - 13f)); }   // 0.15.29: readout line stays flat like the throttle one
                 if (hudDash != null) hudDash.color = col;
-                if (hudRead != null) { hudRead.text = (!manualOn && !autoSpin) ? "FREE" : Mathf.RoundToInt(rpm) + " RPM"; /* 0.15.50 (Nick 02:46): axis at minimum = free airspeed rotation */ hudRead.color = col; if (hudRead.transform.parent != readPiv) hudRead.transform.localEulerAngles = new Vector3(0f, 0f, -(f * 26f - 13f)); }
+                if (hudRead != null) { hudRead.text = (!manualOn && !autoSpin) ? "FREE" : Mathf.RoundToInt(rpm) + " RPM"; /* 0.15.50: axis at minimum = free airspeed rotation */ hudRead.color = col; if (hudRead.transform.parent != readPiv) hudRead.transform.localEulerAngles = new Vector3(0f, 0f, -(f * 26f - 13f)); }
                 if (hudLabel != null) hudLabel.text = manualOn ? "ROTOR MANUAL" : autoSpin ? "ROTOR AUTO" : "ROTOR";
             }
             catch (Exception e) { if (!hudErr) { hudErr = true; Plugin.Log.LogWarning("UL-2 HUD gauge: " + e.Message); } }
@@ -649,11 +652,11 @@ namespace UL2Airtrike
                 string o = "";
                 foreach (var c in partList) { if (c == null) continue; if (c.name == "mast" || c.name == "rotorHead" || c.name == "engine_core" || c.name == "tailboom_R" || c.name.StartsWith("nacelle")) { var q = Quaternion.Inverse(transform.rotation) * c.transform.rotation; var e = q.eulerAngles; o += $" {c.name} p{Wrap(e.x):0.0} r{Wrap(e.z):0.0}"; } }
                 var re = transform.rotation.eulerAngles;
-                Plugin.Log.LogInfo($"UL-2 flight: {logSpd * 3.6f:0} km/h climb {logVy:0.0} m/s alt {alt:0.0} | rotor {rpm:0} rpm lift {rotorK:0.00} incidence {inc:0.0} body aoa {bodyAoA:0.0} stick {pitchIn:0.00} thr {thr:0.00} prop thrust {logThrust:0} N jump {logF:0.00} W rotor thrust {logT:0.00} W brake {brakeIn:0.0} roll in {rollIn:0.00}{(aiPilot ? $" AI raw {aiRawLog:0.00} path {aiGamMin:0.0}..{aiGamMax:0.0} obst {aiObst:0}" : "")} | pitch {Wrap(re.x):0.0} roll {Wrap(re.z):0.0} yaw rate {logYaw:0} deg/s |{o}");
+                Plugin.Trace($"UL-2 flight: {logSpd * 3.6f:0} km/h climb {logVy:0.0} m/s alt {alt:0.0} | rotor {rpm:0} rpm lift {rotorK:0.00} incidence {inc:0.0} body aoa {bodyAoA:0.0} stick {pitchIn:0.00} thr {thr:0.00} prop thrust {logThrust:0} N jump {logF:0.00} W rotor thrust {logT:0.00} W brake {brakeIn:0.0} roll in {rollIn:0.00}{(aiPilot ? $" AI raw {aiRawLog:0.00} path {aiGamMin:0.0}..{aiGamMax:0.0} obst {aiObst:0}" : "")} | pitch {Wrap(re.x):0.0} roll {Wrap(re.z):0.0} yaw rate {logYaw:0} deg/s |{o}");
             }
             catch { }
         }
-        // diagnostics for the prop RPM loop (Nick 22:09): log the prop state when its RPM falls away
+        // diagnostics for the prop RPM loop: log the prop state when its RPM falls away
         Component prop; float propLook; static Type tProp; static FieldInfo fpRpm, fpPitch, fpAoA, fpPow, fpAng; float propPeak, propLogT;
         void PropWatch(float dt)
         {
@@ -676,7 +679,7 @@ namespace UL2Airtrike
             catch (Exception e) { if (!propErr) { propErr = true; Plugin.Log.LogWarning("UL-2 prop watch: " + e.Message); } }
         }
         bool propErr;
-        // 0.15.27 (Nick 05:12): spinner with a white spiral like the P220 fans; it follows the prop but never turns faster on
+        // 0.15.27: spinner with a white spiral like the P220 fans; it follows the prop but never turns faster on
         // screen than 4 rev/s, so the spiral reads as turning instead of strobing
         Transform spinner; Quaternion spinnerRest; float spinnerA, spinnerFind; static FieldInfo fpTurn;
         void Spinner(float dt)
@@ -700,10 +703,10 @@ namespace UL2Airtrike
         }
         // extra rotor lift the fixed lifting surfaces can't give: a spun-up rotor on the takeoff roll, and the jump
         Component noseGear; bool noseSearched; static FieldInfo fLock;
-        // 0.15.24 (Nick 04:39): rotor swoosh. Stock RotorShaft plays its loop at pitch = rpm/nominal * pitch and volume = rpm/nominal.
+        // 0.15.24: rotor swoosh. Stock RotorShaft plays its loop at pitch = rpm/nominal * pitch and volume = rpm/nominal.
         // The clip is the attack helicopter's (4 blades at 280 rpm, pitch 0.7); matched to our 2-blade beat that is 0.7 * rpm / 560.
         AudioSource rotorAudio; bool audioSearched;
-        // 0.15.70 (Nick 17:03): the engine note rises (up to +14 % pitch, a little louder) while the pre-rotator drives the
+        // 0.15.70: the engine note rises (up to +14 % pitch, a little louder) while the pre-rotator drives the
         // rotor past 380 rpm. The engine's own audio sources keep whatever the game sets; we scale on top each frame.
         readonly List<AudioSource> engAudio = new List<AudioSource>(); readonly Dictionary<AudioSource, (float p, float v, float sp, float sv)> engBase = new Dictionary<AudioSource, (float, float, float, float)>();
         bool engAudioSearched; float loadAud;
@@ -746,13 +749,13 @@ namespace UL2Airtrike
                     if (massSum < rb.mass) massSum = rb.mass;
                 }
                 float W = massSum * 9.81f, spd = fSpeed != null ? (float)fSpeed.GetValue(unit) : 0f, F = 0f;
-                // 0.15.16 (Nick 03:14 log): the game's own forces on the high blade parts pitched the nose down 10 deg with the
+                // 0.15.16: the game's own forces on the high blade parts pitched the nose down 10 deg with the
                 // stick back, and the jump push on the nose-heavy root body flipped it backwards. Rotor thrust and the jump now
                 // act at the whole aircraft's centre of mass; the pitch and roll moments are ours, so they can be tuned.
                 Vector3 com = rb.worldCenterOfMass; float cm = 0f; Vector3 cs = Vector3.zero;
                 foreach (var c in partList) { if (c == null || Detached(c)) continue; var r = c.GetComponent<Rigidbody>(); if (r == null || r.isKinematic) continue; cs += r.worldCenterOfMass * r.mass; cm += r.mass; }
                 if (cm > 0f) com = cs / cm;
-                // 0.15.22 (Nick 04:10: nose steering flips it): the stock nose wheel steers a fixed lock at any speed. Scale the lock
+                // 0.15.22: the stock nose wheel steers a fixed lock at any speed. Scale the lock
                 // so a full pedal turn stays under 0.3 g sideways (tip-over is ~0.63 g on this narrow, tall trike): 22 deg at walking
                 // pace, ~4 deg at 30 km/h, 2 deg floor.
                 if (noseGear == null && !noseSearched)
@@ -767,14 +770,14 @@ namespace UL2Airtrike
                     float v2 = Mathf.Max(spd * spd, 1f), lockDeg = Mathf.Clamp(Mathf.Atan(2.6f * 0.3f * 9.81f / v2) * Mathf.Rad2Deg, 2f, 22f);
                     fLock.SetValue(noseGear, lockDeg);
                 }
-                // 0.15.34 (Nick 21:51-21:52): AI pilots rotate early and pull too hard for a gyro, bleed speed and fall back in.
+                // 0.15.34: AI pilots rotate early and pull too hard for a gyro, bleed speed and fall back in.
                 // The stock autopilot has no speed protection in pitch, so for AI pilots only: no pull before 80 km/h, level
                 // (or a gentle dive with height to spare) to build speed under 80 km/h, shallow climbs above, stay low.
                 if (IsAI()) pitchIn = AiPitch(rb, spd, pitchIn);
                 var thrustV = RotorAero(rb, spd, W);
                 thrustV += rotorN * F;
                 if (thrustV.sqrMagnitude > 0f) rb.AddForceAtPosition(thrustV, com, ForceMode.Force);
-                logSpd = spd; logVy = rb.velocity.y; logYaw = Vector3.Dot(rb.angularVelocity, transform.up) * Mathf.Rad2Deg; logF = W > 0f ? F / W : 0f;
+                logSpd = spd; logVy = rb.linearVelocity.y; logYaw = Vector3.Dot(rb.angularVelocity, transform.up) * Mathf.Rad2Deg; logF = W > 0f ? F / W : 0f;
                 logT = W > 0f ? Vector3.Dot(thrustV, transform.up) / W : 0f;
                 // rotor head control moments (a gyro pitches and rolls by tilting the head) plus the rotor's own damping,
                 // which is what keeps a real gyro from tumbling. Game pitch input: positive = nose down; roll: positive = right.
@@ -783,7 +786,7 @@ namespace UL2Airtrike
                 var wl = transform.InverseTransformDirection(rb.angularVelocity);
                 var tq = Vector3.zero;
                 if (rs > 0.05f) tq += transform.right * (Mathf.Clamp(pitchIn, -1f, 1f) * K * rs) - transform.forward * (Mathf.Clamp(rollIn, -1f, 1f) * 2400f * rs);
-                // 0.15.18 (Nick 03:35: drifts left, little right roll): the body hangs under the rotor, so it rolls back level
+                // 0.15.18: the body hangs under the rotor, so it rolls back level
                 // on its own; the stick now has the authority to hold about 50 deg of bank either way
                 if (alt >= 1.5f) tq += transform.forward * (-Mathf.Sin(Wrap(transform.rotation.eulerAngles.z) * Mathf.Deg2Rad) * 2600f * rotorK);
                 float damp = 2500f * Mathf.Max(rotorK, 0.3f);
@@ -794,8 +797,8 @@ namespace UL2Airtrike
                     float rollA = Wrap(transform.rotation.eulerAngles.z) * Mathf.Deg2Rad;
                     tq += transform.forward * (-rollA * 9000f);
                 }
-                // 0.15.20 (Nick 03:51: more rudder): extra rudder moment from the airflow plus the prop wash over the fin
-                float qe = 0.6125f * rb.velocity.sqrMagnitude + 0.3f * Mathf.Max(logThrust, 0f);
+                // 0.15.20: extra rudder moment from the airflow plus the prop wash over the fin
+                float qe = 0.6125f * rb.linearVelocity.sqrMagnitude + 0.3f * Mathf.Max(logThrust, 0f);
                 tq += transform.up * (Mathf.Clamp(yawIn, -1f, 1f) * qe * 1.4f);
                 rb.AddTorque(tq, ForceMode.Force);
             }
@@ -837,7 +840,7 @@ namespace UL2Airtrike
             }
             else if (aiTakeoff != null && fRoll != null && alt > TakeoffFix.START) SideStep(rb, ci);
         }
-        // 0.15.87 (Nick 23:23: 0.15.86 turn never showed, a Cricket taking off behind flew into it): moving the stock aim point
+        // 0.15.87: moving the stock aim point
         // was not enough, the autopilot barely banks that close to the ground. Now the bank is flown directly: up to 20 deg
         // toward this aircraft's side until the track is 30 deg off the runway, then wings level on that heading until the
         // combat AI takes over at 75 m.
@@ -847,7 +850,7 @@ namespace UL2Airtrike
             try
             {
                 Vector3 rv = TakeoffFix.RunwayDir(aiTakeoff); if (rv == Vector3.zero) return;
-                var vh = new Vector3(rb.velocity.x, 0f, rb.velocity.z); if (vh.sqrMagnitude < 25f) return;
+                var vh = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z); if (vh.sqrMagnitude < 25f) return;
                 float s = TakeoffFix.Side(unit);
                 float off = Vector3.SignedAngle(rv, vh, Vector3.up) * s;                // track off the runway toward our side, deg
                 float ramp = Mathf.Clamp01((alt - TakeoffFix.START) / 5f);
@@ -892,22 +895,22 @@ namespace UL2Airtrike
         {
             float p = Mathf.Clamp(raw, -1f, 1f);
             const float V80 = 22.2f;                                   // 80 km/h
-            var v = rb.velocity; float vm = Mathf.Max(v.magnitude, 1f);
+            var v = rb.linearVelocity; float vm = Mathf.Max(v.magnitude, 1f);
             float gamma = Mathf.Asin(Mathf.Clamp(v.y / vm, -1f, 1f)) * Mathf.Rad2Deg;
             float upRate = -Vector3.Dot(rb.angularVelocity, transform.right) * Mathf.Rad2Deg;   // nose-up rate, deg/s
             float gMax;
             if (alt < 1.5f) { aiGamMax = 0f; return spd < V80 ? Mathf.Max(p, 0f) : Mathf.Max(p, -0.3f); }   // no rotation before 80 km/h
             if (spd < V80) gMax = -4f * Mathf.InverseLerp(8f, 25f, alt);               // level near the ground, gentle dive with height
-            else if (aiTakeoff != null) gMax = Mathf.Lerp(2f, 7f, Mathf.InverseLerp(V80, 30f, spd));   // 0.15.87 (Nick 23:16): steeper climb-out after takeoff
+            else if (aiTakeoff != null) gMax = Mathf.Lerp(2f, 7f, Mathf.InverseLerp(V80, 30f, spd));   // 0.15.87: steeper climb-out after takeoff
             else gMax = Mathf.Lerp(0f, 6f, Mathf.InverseLerp(V80, 30f, spd));          // shallow climb once speed builds
-            // stay low (0.15.54, Nick 20:59: lower in combat, masking behind terrain): no climbing above ~45 m over the ground,
+            // stay low (0.15.54, lower in combat, masking behind terrain): no climbing above ~45 m over the ground,
             // or ~190 m with the spotter aboard so he can see over the terrain
-            // 0.15.54b (Nick 23:03): only while the low window is open (missile alert or attack in the last 5 min); otherwise
+            // 0.15.54b: only while the low window is open (missile alert or attack in the last 5 min); otherwise
             // the 0.15.34 cap (no climbing above ~150 m)
             if (!LowMode || PopUp) gMax = Mathf.Min(gMax, Mathf.Lerp(6f, -2f, Mathf.InverseLerp(120f, 220f, alt)));   // 0.15.56: a pop-up may climb
             else if (SpotterAboard) gMax = Mathf.Min(gMax, Mathf.Lerp(6f, -2f, Mathf.InverseLerp(160f, 240f, alt)));
             else gMax = Mathf.Min(gMax, Mathf.Lerp(6f, -2f, Mathf.InverseLerp(35f, 70f, alt)));
-            // 0.15.54 (Nick 20:21: AI held 20 m on the approach until it stalled): on a landing the floors below all read the
+            // 0.15.54: on a landing the floors below all read the
             // runway ahead as ground to climb over, so the stock landing autopilot keeps the path and only the speed
             // protection above stays on
             if (aiLanding)
@@ -915,12 +918,12 @@ namespace UL2Airtrike
                 aiLevel = false; aiObst = -1f; aiGamMax = gMax; aiGamMin = -90f;
                 return Mathf.Max(p, Mathf.Clamp(0.08f * (gamma - gMax) + 0.02f * upRate, -0.35f, 0.7f));
             }
-            // 0.15.35 (Nick 22:05: lining up a seat 3 gun run it flies into the ground or obstacles): a floor on the flight
+            // 0.15.35: a floor on the flight
             // path from height above ground, plus a look-ahead along the flight path for terrain, trees and buildings
             float gMin = Mathf.Clamp(-(alt - 10f) * 0.5f, -15f, 0f);
             if (alt < 10f) gMin = Mathf.Lerp(4f, 0f, alt / 10f);
             float look = Mathf.Max(spd * 5f, 40f); Vector3 vd = v / vm, org = rb.worldCenterOfMass + vd * 6f;
-            // 0.15.53 (Nick 19:14: overshooting the target with the nose gun): vehicles are not obstacles. On a gun run the
+            // 0.15.53: vehicles are not obstacles. On a gun run the
             // target itself sat on the flight path, so the floor pulled the nose up over it and the rounds went long
             if (Physics.Raycast(org, vd, out var hit, look, ~0, QueryTriggerInteraction.Ignore) && hit.rigidbody != rb && !hit.transform.IsChildOf(transform.root) && !IsVehicle(hit.collider))
             {
@@ -929,7 +932,7 @@ namespace UL2Airtrike
                 aiObst = hit.distance;
             }
             else aiObst = -1f;
-            // 0.15.53 (Nick 19:14: still flies into mountains while circling a target for the seat 3 guns): the straight
+            // 0.15.53: the straight
             // look-ahead misses rising ground on the inside of a turn. Now the curved path is predicted from the turn rate
             // for 7 s, the ground height under each point is measured, and the path floor climbs early enough to clear it
             // by 25 m. When the needed climb is more than a few degrees beyond the current path, the wings are rolled level
@@ -950,10 +953,10 @@ namespace UL2Airtrike
         // the tilted disc, Cl rises with disc angle of attack and flattens instead of stalling, and scales with rotor rpm.
         Vector3 RotorAero(Rigidbody rb, float spd, float W)
         {
-            var v = transform.InverseTransformDirection(rb.velocity);
+            var v = transform.InverseTransformDirection(rb.linearVelocity);
             bodyAoA = v.sqrMagnitude > 1f ? Mathf.Atan2(-v.y, Mathf.Max(v.z, 0.1f)) * Mathf.Rad2Deg : 0f;
             float pull = Mathf.Clamp01(-pitchIn), push = Mathf.Clamp01(pitchIn);
-            float cap = Mathf.Max(rotorK * 0.5f * 1.225f * rb.velocity.sqrMagnitude * rotorArea * 1.6f, 1f);
+            float cap = Mathf.Max(rotorK * 0.5f * 1.225f * rb.linearVelocity.sqrMagnitude * rotorArea * 1.6f, 1f);
             float perDeg = cap * 1.15f / 12f / Mathf.Max(W, 1f);           // weight fraction per degree of disc angle near 0
             float aLevel = 12f * Atanh(Mathf.Min(W / (cap * 1.15f), 0.95f));
             float neutral = Mathf.Min(INC0, aLevel + 1.3f);                 // trims itself level at speed (body sits ~-1.3 deg)
@@ -973,19 +976,19 @@ namespace UL2Airtrike
             float lat = 4f * Mathf.Clamp(rollIn, -1f, 1f);
             rotorN = (Quaternion.AngleAxis(-inc + INC0, transform.right) * Quaternion.AngleAxis(-lat, transform.forward)) * transform.up;
             rotorArea = Mathf.Max(area, 1f);
-            if (area <= 0f || rb.velocity.sqrMagnitude < 1f) return Vector3.zero;
+            if (area <= 0f || rb.linearVelocity.sqrMagnitude < 1f) return Vector3.zero;
             float a = bodyAoA + inc;                                      // disc angle of attack, deg
-            // 0.15.17 (Nick 03:27 log: lifted off but bled speed and sank, disc at 10-20 deg): effective lifting area 1.6x the
+            // 0.15.17 (log: lifted off but bled speed and sank, disc at 10-20 deg): effective lifting area 1.6x the
             // blade surfaces (a full 8.4 m disc), so cruise needs a few degrees of disc angle, not 10+, and induced drag drops
             float cl = a >= 0f ? 1.15f * (float)Math.Tanh(a / 12f) : (spd > 8f ? Mathf.Max(-0.08f, a / 15f) : 0f);
-            float q = 0.5f * 1.225f * rb.velocity.sqrMagnitude;
+            float q = 0.5f * 1.225f * rb.linearVelocity.sqrMagnitude;
             float T = Mathf.Min(rotorK * cl * q * area * 1.6f, 2.5f * W);
-            // 0.15.74 (Nick 17:54: AI landings bounced off the runway and glided back up a few metres, then stalled in): once an
+            // 0.15.74: once an
             // AI landing has its wheels on the ground the rotor can no longer lift more than half the weight, like a pilot
             // holding the disc flat on the rollout, so it stays down and slows on the brakes
             if (aiLanding && aiPilot) { if (alt < 0.8f) aiRoll = true; } else aiRoll = false;
             if (aiRoll) T = Mathf.Min(T, 0.5f * W);
-            var dir = -rb.velocity.normalized;
+            var dir = -rb.linearVelocity.normalized;
             float Dp = rotorK * 0.009f * q * area;                        // blade profile drag; induced drag comes from the disc tilt
             return rotorN * T + dir * Dp;
         }
@@ -1011,7 +1014,7 @@ namespace UL2Airtrike
         }
         bool spotKit; internal bool SpotterAboard => spotKit;
         internal const float CAP_LOW = 35f, CAP_SPOT = 160f;   // combat target height over the ground, m
-        // 0.15.54b (Nick 23:03): the low cap holds for 5 minutes after the last missile alert or attack; otherwise normal flight
+        // 0.15.54b: the low cap holds for 5 minutes after the last missile alert or attack; otherwise normal flight
         internal const float LOW_TIME = 300f;
         float lowUntil = -1f;
         internal bool LowMode => Time.time < lowUntil;
@@ -1061,7 +1064,7 @@ namespace UL2Airtrike
             }
             // SPOTTER LOITER: with the spotter aboard, hold a wide slow circle 4 km from the target and watch it for the team
             // instead of running in; missile shots that come in range are still taken from the circle
-            // 0.15.57 (Nick 23:20: the orbit must not carry it deep into enemy ground): it is no longer a full circle but an arc
+            // 0.15.57: it is no longer a full circle but an arc
             // on the friendly side, at most 60 deg either side of the line from the target to the nearest friendly airbase
             // (or the side it came in from), pushed away from the threats the stock AI knows about; at an end of the arc it
             // turns back the other way. Starting on the far side, it first works round to the friendly side.
@@ -1119,7 +1122,7 @@ namespace UL2Airtrike
             if (!LowMode) Plugin.Log.LogInfo("UL-2 AI low-level mode on (" + why + "), 5 min" + (SpotterAboard ? ", spotter cap 160 m" : ", cap 35 m"));
             lowUntil = Time.time + LOW_TIME;
         }
-        // harnesses go with their occupant (Nick 21:58): pilot / copilot harness hides once that crewman has ejected,
+        // harnesses go with their occupant: pilot / copilot harness hides once that crewman has ejected,
         // the seat 3 lap belt shows only while a seat 3 kit (with its soldier) is loaded
         readonly GameObject[] harness = new GameObject[3]; bool seat3Kit; static FieldInfo fPilots, fEjected;
         void Harnesses()
@@ -1170,7 +1173,7 @@ namespace UL2Airtrike
             {
                 try
                 {
-                    // 0.15.72 (Nick 16:51): the stock skinned hand holds each grip, like the stock pilot does; the wrist goes to the
+                    // 0.15.72: the stock skinned hand holds each grip, like the stock pilot does; the wrist goes to the
                     // fitted point and the hand takes the fitted turn in the stick / throttle frame so its curled fist closes round
                     // the grip, and the stock skin stretches the sleeve to it (no modelled gloves or sleeve bridges)
                     if (parms[1] != null) { Reach(parms[1], jsT.TransformPoint(jsWrist), transform.TransformDirection(new Vector3(0.7f, -1f, -0.3f)), jsT.up); parms[1][2].rotation = jsT.rotation * jsHand; }
@@ -1188,7 +1191,7 @@ namespace UL2Airtrike
                 {
                     var b = arms[i]; if (b == null || b[0] == null || b[1] == null || b[2] == null) continue;
                     float sx = i == 0 ? -1f : 1f;
-                    // 0.15.31 (Nick 15:19): bigger handset with long handles; wrists sit behind and below the handles and the
+                    // 0.15.31: bigger handset with long handles; wrists sit behind and below the handles and the
                     // hands bend up along them, so the grip reads as holding a controller instead of clasped hands
                     // 0.15.72: the stock hand holds each handle (fitted wrist point and turn in the handset frame)
                     Reach(b, ctrl2.TransformPoint(i == 0 ? copWristL : copWristR), ctrl2.TransformDirection(new Vector3(sx * 0.7f, -1f, -0.3f)), ctrl2.up);
@@ -1199,7 +1202,7 @@ namespace UL2Airtrike
             }
             catch (Exception ex) { Plugin.Log.LogError("UL-2 copilot hands: " + ex); ctrl2 = null; }
         }
-        // 0.15.63 (Nick 02:49): each sleeve bridge sits on its wrist and points up the forearm to the elbow, covering the
+        // 0.15.63: each sleeve bridge sits on its wrist and points up the forearm to the elbow, covering the
         // pinched end of the stock sleeve where the folded-away hand used to be
         static readonly Vector3 copWristL = new Vector3(-0.12078f, -0.00792f, -0.13621f), copWristR = new Vector3(0.12057f, -0.00137f, -0.15199f);
         static readonly Quaternion copHandL = new Quaternion(0.16110f, 0.53279f, 0.82484f, -0.09911f), copHandR = new Quaternion(-0.16110f, 0.53279f, 0.82484f, 0.09911f);
@@ -1247,6 +1250,7 @@ namespace UL2Airtrike
         {
             Pedals(dt); CopilotControls(dt);
             if (gauges.Count == 0 || dt <= 0f) return;
+            SweepClock(dt);
             float y = transform.position.y;
             if (haveY) vs = Mathf.Lerp(vs, (y - lastY) / dt, 1f - Mathf.Exp(-dt * 2f));
             lastY = y; haveY = true;
@@ -1255,21 +1259,21 @@ namespace UL2Airtrike
             Needle("asi", -135f + 270f * Mathf.Clamp01(spd * 3.6f / 320f), dt);              // 0-320 km/h (0.15.69, yellow 240-280, red 280)
             Needle("alt", alt % 1000f / 1000f * 360f, dt);                                  // one turn per 1000 ft
             Needle("vsi", -90f + 135f * Mathf.Clamp(vs / 10f, -1f, 1f), dt);                // +-10 m/s, zero at 9 o'clock
-            // six-pack (Nick 22:04, Trident style): attitude horizon bar, turn coordinator, heading
+            // six-pack: attitude horizon bar, turn coordinator, heading
             var e = transform.eulerAngles;
-            Needle("adi", -Wrap(e.z), dt);                                                  // horizon rolls against the bank (sign fixed 0.15.26, Nick 04:56)
-            // 0.15.68 (Nick 04:07): globe attitude indicator. The ball turns for pitch (nose up shows more sky, the horizon
+            Needle("adi", -Wrap(e.z), dt);                                                  // horizon rolls against the bank (sign fixed 0.15.26)
+            // 0.15.68: globe attitude indicator. The ball turns for pitch (nose up shows more sky, the horizon
             // drops below the symbol) and rolls against the bank like the old bar
             if (gauges.TryGetValue("adiball", out var ab) && ab != null)
             {
                 var want = Quaternion.Euler(0f, 0f, Wrap(e.z)) * Quaternion.Euler(Mathf.Clamp(-Wrap(e.x), -85f, 85f), 0f, 0f);
                 ab.localRotation = Quaternion.Slerp(ab.localRotation, rest["adiball"] * want, 1f - Mathf.Exp(-dt * 8f));
             }
-            // 0.15.29 (Nick 12:29, pinned at max): the game holds this engine at 100 % rpm whenever it runs (the prop governs),
+            // 0.15.29: the game holds this engine at 100 % rpm whenever it runs (the prop governs),
             // so the dial shows 1400 rpm idle to 5800 at full throttle, with a little lag like a real engine
-            // 0.15.68 (Nick 04:07: full throttle sat on the red line): full throttle reads 5500, the top of the green arc
+            // 0.15.68: full throttle reads 5500, the top of the green arc
             // (max continuous); yellow 5500-5800 and the red line stay on the dial
-            // 0.15.70 (Nick 17:03): pre-rotator driving the rotor past 380 rpm pushes it up through the yellow (5500-5780)
+            // 0.15.70: pre-rotator driving the rotor past 380 rpm pushes it up through the yellow (5500-5780)
             float engWant = er > 0.05f ? Mathf.Lerp(1400f, 5500f, thr) * Mathf.Clamp01(er) : 0f;
             if (er > 0.05f && preLoad > 0f) engWant = Mathf.Max(engWant, Mathf.Lerp(5500f, 5780f, preLoad));
             engDisp = Mathf.MoveTowards(engDisp, engWant, 3000f * dt);
@@ -1302,7 +1306,7 @@ namespace UL2Airtrike
             if (rinner != null) rinner.gameObject.SetActive(fast);
             foreach (var b in blades) if (b.Value != null) b.Value.gameObject.SetActive(!fast);
         }
-        // 0.15.29 (Nick 12:29): blue inner rotor disc. Our own transparent materials never drew in game: they are copies of
+        // 0.15.29: blue inner rotor disc. Our own transparent materials never drew in game: they are copies of
         // the editor stand-ins on the URP Lit shader, which the game does not ship in its transparent form, while the stock
         // blur pieces get the game's real material. So the disc borrows the live stock blur material at runtime and only
         // puts our texture on it.
@@ -1392,11 +1396,37 @@ namespace UL2Airtrike
                 return;
             }
         }
+        // gauge test at engine start: every needle runs from its lower stop to the upper one and back, then settles on its reading.
+        // Each instrument has its own mechanism, so they start and return a few hundredths of a second apart.
+        static readonly Dictionary<string, float[]> sweepArc = new Dictionary<string, float[]>      // lower stop, upper stop, start delay (s), run time (s)
+        {
+            { "eng",   new[] { -135f, 135f, 0.00f, 1.50f } }, { "rotor", new[] { -135f, 135f, 0.09f, 1.65f } },
+            { "asi",   new[] { -135f, 135f, 0.05f, 1.60f } }, { "vsi",   new[] { -90f, 45f, 0.14f, 1.40f } },
+            { "alt",   new[] { 0f, 359f, 0.11f, 1.80f } },    { "rpm",   new[] { -135f, 135f, 0.03f, 1.55f } },
+            { "fuel",  new[] { -120f, 120f, 0.17f, 1.70f } }, { "oil",   new[] { -135f, 135f, 0.08f, 1.60f } },
+            { "volt",  new[] { -135f, 135f, 0.02f, 1.45f } },
+        };
+        float sweepT = -1f; bool engineWasOn = true;     // a UL-2 that spawns with its engine running skips the test
+        void SweepClock(float dt)
+        {
+            bool on = er > 0.01f;
+            if (on && !engineWasOn && alt < 2.2f) sweepT = 0f;
+            engineWasOn = on;
+            if (sweepT >= 0f) { sweepT += dt; if (sweepT > 2.1f) sweepT = -1f; }
+        }
+        bool Sweep(string id, out float a)
+        {
+            a = 0f; float[] w; if (sweepT < 0f || !sweepArc.TryGetValue(id, out w)) return false;
+            float u = (sweepT - w[2]) / w[3]; if (u <= 0f || u >= 1f) return false;
+            float k = 0.5f - 0.5f * Mathf.Cos(u * 2f * Mathf.PI);
+            a = Mathf.Lerp(w[0], w[1], k); return true;
+        }
         void Needle(string id, float deg, float dt)
         {
             Transform t; if (!gauges.TryGetValue(id, out t) || t == null) return;
-            float a; shown.TryGetValue(id, out a);
-            a = Mathf.LerpAngle(a, deg, 1f - Mathf.Exp(-dt * 6f)); shown[id] = a;
+            float a, sw; shown.TryGetValue(id, out a);
+            if (Sweep(id, out sw)) a = sw;
+            else a = Mathf.LerpAngle(a, deg, 1f - Mathf.Exp(-dt * 6f)); shown[id] = a;
             t.localRotation = rest[id] * Quaternion.Euler(0f, 0f, a);      // pivot Z faces the pilot: positive turns clockwise as seen from the seat
         }
 
@@ -1467,7 +1497,7 @@ namespace UL2Airtrike
                 }
             try
             {
-                // 0.15.54 (Nick 20:25: pilot hands not on the controls): the parts are detached from the root at spawn, so
+                // 0.15.54: the parts are detached from the root at spawn, so
                 // searching the root alone found no pilot, stick or throttle; search every part like the copilot does
                 var all = new List<Transform>(GetComponentsInChildren<Transform>(true));
                 foreach (var c in parts.Values) if (c != null) all.AddRange(c.GetComponentsInChildren<Transform>(true));
@@ -1532,7 +1562,7 @@ namespace UL2Airtrike
             Plugin.Log.LogInfo("UL-2 rotor blur segments " + rblur.Count + ", blade strike lines " + (bladeDir[0] != Vector3.zero) + "/" + (bladeDir[1] != Vector3.zero));
             ready = true; spawnT = Time.time;
             // 0.15.5 diagnostics: log every part that breaks off, and when (tail / rotor blade reports)
-            var ev = tPart.GetEvent("onPartDetached");
+            var ev = tPart.GetEvent("OnDetach");
             if (ev != null)
             {
                 var h = Delegate.CreateDelegate(ev.EventHandlerType, this, AccessTools.Method(GetType(), nameof(OnDetached)).MakeGenericMethod(tPart));
@@ -1545,7 +1575,7 @@ namespace UL2Airtrike
     // Seat 3 passenger: poses the kit's bones from the baked table (heading x elevation, same IK solutions as the
     // Blender rig), following the stock turret it rides on. The visual heading moves linearly inside the side arcs, so a
     // swap from one side to the other always goes forward over the seat 2 crewman, never round the back.
-    // Passenger module machine gunners (Nick 22:51): the stock turret slews traverse and elevation independently, so swinging
+    // Passenger module machine gunners: the stock turret slews traverse and elevation independently, so swinging
     // forward at a low aim put the barrel through the stub grenadier's head. Inside the grenadier's heading band the gun must be
     // at least CLEAR deg up: the elevation is lifted first and the traverse is held at the band edge until it is up, so the
     // gun passes over his head. Headings are in the gunner's outward seat frame (0 = straight out, + = clockwise from above),
@@ -1645,7 +1675,7 @@ namespace UL2Airtrike
                 if (turret != null) elev = fElev.GetValue(turret) as Transform;
                 aircraft = GetComponentInParent(tAircraft);
                 if (aircraft == null) foreach (var a in FindObjectsOfType(tAircraft)) { var c = (Component)a; if (c.name.StartsWith("UL2Airtrike") && (c.transform.position - transform.position).sqrMagnitude < 100f) { aircraft = c; break; } }
-                // spotter (Nick 20:24): visual detection 6 km -> 10 km for the whole aircraft while he is aboard
+                // spotter: visual detection 6 km -> 10 km for the whole aircraft while he is aboard
                 if (kind == "spot" && aircraft != null && fVis != null)
                     foreach (var det in aircraft.GetComponentsInChildren(tDetector, true))
                     {
@@ -1657,14 +1687,14 @@ namespace UL2Airtrike
             }
             catch (Exception e) { Plugin.Log.LogError("UL-2 seat 3: " + e); enabled = false; }
         }
-        // 0.15.23 (Nick 04:21, 04:24): any seat 3 passenger gives the aircraft 1/8 of a full Ibis troop load's capture power (16 troops,
+        // 0.15.23 (04:24): any seat 3 passenger gives the aircraft 1/8 of a full Ibis troop load's capture power (16 troops,
         // 8 per bay, 8 capture each = 16), i.e. 2. Same rule as the stock MountedTroops: only while landed and stopped.
         static FieldInfo fSpd, fRalt; static MethodInfo mCap, mPartDet; static Type tUnitS; bool seatSearched; Component seatPart; bool capOn; float capT;
-        const float CAPTURE = 2f;   // passenger module: four kits x 2 = 8, one full Ibis infantry bay (Nick 22:09)
+        const float CAPTURE = 2f;   // passenger module: four kits x 2 = 8, one full Ibis infantry bay ()
         void Capture()
         {
             if ((capT -= Time.deltaTime) > 0f || aircraft == null) return; capT = 2f;
-            // 0.15.84 (Nick 22:51: frame drops): AccessTools.TypeByName scans every loaded assembly; it ran every 2 s per kit
+            // 0.15.84: AccessTools.TypeByName scans every loaded assembly; it ran every 2 s per kit
             var tU = tUnitS = tUnitS ?? AccessTools.TypeByName("Unit");
             fSpd = fSpd ?? AccessTools.Field(tU, "speed"); fRalt = fRalt ?? AccessTools.Field(tU, "radarAlt"); mCap = mCap ?? AccessTools.Method(tU, "ModifyCaptureStrength");
             if (seatPart == null && !seatSearched) { seatSearched = true; var tP = AccessTools.TypeByName("UnitPart"); seatPart = GetComponentInParent(tP); mPartDet = mPartDet ?? AccessTools.Method(tP, "IsDetached"); }
@@ -1688,12 +1718,12 @@ namespace UL2Airtrike
                     bool man = false; object tg = null;
                     try { if (fManual != null) man = (bool)fManual.GetValue(turret); if (mGetTarget != null) tg = mGetTarget.Invoke(turret, null); } catch { }
                     active = turret.enabled && (man || (tg is Component tc && tc != null));
-                    // 0.15.20 (Nick 03:55: shooter looks left of his aim): heading and elevation from the barrel's actual world
+                    // 0.15.20: heading and elevation from the barrel's actual world
                     // direction in this kit's own frame, not the turret's local euler angles (which may sit on a rotated base)
                     var bd = transform.InverseTransformDirection(elev.forward);
                     float bA = Mathf.Atan2(bd.x, bd.z) * Mathf.Rad2Deg, bE = Mathf.Asin(Mathf.Clamp(bd.y, -1f, 1f)) * Mathf.Rad2Deg;
                     float oA = Wrap(turret.transform.localEulerAngles.y), oE = -Wrap(elev.localEulerAngles.x);
-                    if ((logT -= dt) <= 0f) { logT = 5f; Plugin.Log.LogInfo($"UL-2 seat 3 {kind} aim: barrel {bA:0.0}/{bE:0.0} turret euler {oA:0.0}/{oE:0.0} shown {vA:0.0}/{vE:0.0}"); }
+                    if ((logT -= dt) <= 0f) { logT = 5f; Plugin.Trace($"UL-2 seat 3 {kind} aim: barrel {bA:0.0}/{bE:0.0} turret euler {oA:0.0}/{oE:0.0} shown {vA:0.0}/{vE:0.0}"); }
                     tA = bA; tE = bE;
                 }
                 else if (kind == "spot" && aircraft != null && fWm != null && mTargets != null)
@@ -1710,12 +1740,12 @@ namespace UL2Airtrike
                 }
                 float t = Time.unscaledTime + t0;
                 if (!active && kind.StartsWith("pm")) { tA = 0f; tE = -12f; }   // passenger module: faces out, idle weapon low and straight out
-                else if (!active) { tA = side * (kind == "spot" ? 75f + 20f * Mathf.Sin(t * 0.21f) : 52f); tE = kind == "spot" ? -12f + 6f * Mathf.Sin(t * 0.17f + 1.3f) : -12f; }   // idle: sitting up, weapon slightly low on his side (Nick 21:53: -40 read as slouched); spotter scans
+                else if (!active) { tA = side * (kind == "spot" ? 75f + 20f * Mathf.Sin(t * 0.21f) : 52f); tE = kind == "spot" ? -12f + 6f * Mathf.Sin(t * 0.17f + 1.3f) : -12f; }   // idle: sitting up, weapon slightly low on his side (read as slouched); spotter scans
                 tA = Mathf.Clamp(tA, -T.ar, T.ar);
                 if (tA > T.afr) side = 1f; else if (tA < -T.afl) side = -1f;
                 vA = Mathf.MoveTowards(vA, tA, 150f * dt);
                 vE = Mathf.MoveTowards(vE, Mathf.Clamp(tE, T.E[0], T.E[T.E.Length - 1]), 90f * dt);
-                // 0.15.84 (Nick 22:51: frame drops): writing the bones every frame re-skins the whole soldier (20-30k verts) even
+                // 0.15.84: writing the bones every frame re-skins the whole soldier (20-30k verts) even
                 // when he holds still or is off screen; only pose him when the pose changed and a renderer can be seen
                 if (Mathf.Abs(vA - lastA) > 0.05f || Mathf.Abs(vE - lastE) > 0.05f)
                 {
@@ -1755,7 +1785,7 @@ namespace UL2Airtrike
         }
     }
 
-    // 0.15.63 (Nick 03:01): the stock AI landing aborts in Touched_Down when radarAlt > 1 m. radarAlt is measured from the
+    // 0.15.63: the stock AI landing aborts in Touched_Down when radarAlt > 1 m. radarAlt is measured from the
     // aircraft origin, which sits 1.15 m above the wheels on the UL-2 (spawnOffset), so every touchdown read as a bounce and
     // it went around. Same fix as the PB-22 and P220: while on the runway the landing state sees the height of the wheels
     // minus a margin (abort only above ~2 m of real bounce), a gentle nose-down push keeps it on the ground, and on leaving
@@ -1841,7 +1871,7 @@ namespace UL2Airtrike
         }
     }
 
-    // 0.15.86 (Nick 23:16): the stock takeoff state aims 300 m straight down the runway until 75 m radar altitude. The UL-2
+    // 0.15.86: the stock takeoff state aims 300 m straight down the runway until 75 m radar altitude. The UL-2
     // climbs slowly, so it stays on the centreline for a long time in the way of traffic behind it. Once it is clear of the
     // ground the aim point is swung 25 degrees to one side (eased in from 3 to 12 m) so it banks gently off the centreline.
     // Each aircraft keeps one side; odd and even instances go opposite ways so a stream of takeoffs fans out.
@@ -1906,13 +1936,13 @@ namespace UL2Airtrike
         }
     }
 
-    // 0.15.64 (Nick 03:07): AGR-18 Lynchpins fired by the AI all missed. Stock flow: the AI fills the weapon target list and
+    // 0.15.64: AGR-18 Lynchpins fired by the AI all missed. Stock flow: the AI fills the weapon target list and
     // fires on the same tick, but the nose LaserDesignator only lases what is in that list every 0.25 s. A rocket that
     // leaves before its target is lased starts with no target and never picks one up again (LaserSeeker.Initialize), so it
     // flies straight. For the UL-2 AI only, the target is put in the list first and the shot is held until the laser is on
     // it (at most 3 s, then the stock shot goes anyway). Every UL-2 laser rocket logs whether it had the laser at launch.
-    // 0.15.92 (Nick 2026-11-17 21:34): the stubs take a twin Eyeball Mk.II (built into the mod like the twin AGM-48) and,
-    // only when Nick's Hangball Mk.II mod is installed, its twin Hangball rack too. The UL-2 does not depend on that mod: the
+    // 0.15.92: the stubs take a twin Eyeball Mk.II (built into the mod like the twin AGM-48) and,
+    // only when the Hangball Mk.II mod is installed, its twin Hangball rack too. The UL-2 does not depend on that mod: the
     // rack is looked up by its key in the game's weapon list and added to both stub stations' options after the Eyeball x2.
     // Loadouts save mounts by key, so a saved Hangball loadout simply drops it when the mod is missing.
     internal static class HangballLink

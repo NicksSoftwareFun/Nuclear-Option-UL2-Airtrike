@@ -3,11 +3,11 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>UL2Airtrike</AssemblyName>
     <RootNamespace>UL2Airtrike</RootNamespace>
-    <Version>0.15.0</Version>
+    <Version>1.2.0</Version>
     <LangVersion>latest</LangVersion>
     <Optimize>true</Optimize>
-    <NobpFile Condition="'$(NobpFile)' == ''">UL-2 Airtrike_0.9.0.nobp</NobpFile>
-    <NobpResourceName Condition="'$(NobpResourceName)' == ''">UL2Airtrike.UL-2 Airtrike_0.9.0.nobp</NobpResourceName>
+    <NobpFile Condition="'$(NobpFile)' == ''">UL-2 Airtrike_1.2.0.nobp</NobpFile>
+    <NobpResourceName Condition="'$(NobpResourceName)' == ''">UL2Airtrike.UL-2 Airtrike_1.2.0.nobp</NobpResourceName>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(NobpFile)" Condition="Exists('$(NobpFile)')">
@@ -30,6 +30,7 @@
     <Reference Include="lib\UnityEngine.dll" Private="false" />
     <Reference Include="lib\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="lib\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="lib\UnityEngine.AudioModule.dll" Private="false" />
     <Reference Include="lib\netstandard.dll" Private="false" />
     <Reference Include="lib\UnityEngine.UI.dll" Private="false" />
     <Reference Include="lib\Unity.TextMeshPro.dll" Private="false" />
